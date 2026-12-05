@@ -177,70 +177,51 @@ Library.DestroyUI = function()
 	end
 end
 
-if true then
-	local button = btnHide 
+do
+	local button = btnHide
 	local UIS = game:GetService("UserInputService")
-	
-	local dragging = false
-	local dragInput, dragStart, startPos
-	local holdTime = 0.1 
-	local holdStarted = 0
-	
-	local function update(input)
-		local delta = input.Position - dragStart
-		button.Position = UDim2.new(
-			startPos.X.Scale, startPos.X.Offset + delta.X,
-			startPos.Y.Scale, startPos.Y.Offset + delta.Y
-		)
-	end
-	
-	local function onInputBegan(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			holdStarted = tick() 
-			dragStart = input.Position
-			startPos = button.Position
-	
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-					holdStarted = 0 
-				end
-			end)
+	local activeInput, pressInput, dragStart, startPos
+	local didDrag = false
+
+	local function update(position)
+		local delta = Vector2.new(position.X, position.Y) - dragStart
+		if delta.Magnitude >= 6 then didDrag = true end
+		if didDrag then
+			button.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
 		end
 	end
-	
-	local function onInputEnded(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
-			holdStarted = 0 
-		end
-	end
-	
-	local function onInputChanged(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end
-	
-	button.InputBegan:Connect(onInputBegan)
-	button.InputEnded:Connect(onInputEnded)
-	button.InputChanged:Connect(onInputChanged)
-	
-	RunService.RenderStepped:Connect(function()
-		if holdStarted > 0 and (tick() - holdStarted >= holdTime) and not dragging then
-			dragging = true
-		end
-	
-		if dragging and dragInput then
-			update(dragInput)
+
+	button.InputBegan:Connect(function(input)
+		if activeInput then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		activeInput, pressInput = input, input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startPos, didDrag = button.Position, false
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if not activeInput then return end
+		if input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then
+			update(input.Position)
 		end
 	end)
-		
-end
 
-btnHide.MouseButton1Click:Connect(function() 
-	Library.ToggleUI()
-end)
+	UIS.InputEnded:Connect(function(input)
+		if input ~= activeInput then return end
+		if input.UserInputType == Enum.UserInputType.Touch then update(input.Position) end
+		if input.UserInputState == Enum.UserInputState.Cancel then didDrag = true end
+		activeInput = nil
+	end)
+
+	button.Activated:Connect(function(input)
+		if input ~= pressInput then return end
+		if not didDrag then Library.ToggleUI() end
+		pressInput = nil
+	end)
+end
 
 uis.InputBegan:Connect(function(input)
 	if not uis:GetFocusedTextBox() and (input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == Enum.KeyCode.RightControl) then
